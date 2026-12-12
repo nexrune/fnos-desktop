@@ -97,7 +97,7 @@
 
   /* ---------- 布局 ---------- */
   --wui-bar-h:            32px;
-  --wui-page-pad-x:       32px;
+  --wui-page-pad-x:       12px;
   --wui-page-pad-top:     24px;
   --wui-page-pad-bottom:  32px;
   --wui-page-max-w:       960px;
@@ -212,7 +212,8 @@ html, body {
   height: 100vh;
   box-sizing: border-box;
   overflow-x: hidden !important;
-  background: var(--wui-bg-window);
+  /* v5.4.3：恢复「透明界面」滑块 —— 窗口底色按 --fnos-ui-a 混入透明（卡片仍不透明保证可读） */
+  background: color-mix(in srgb, var(--wui-bg-window) calc(var(--fnos-ui-a, 1) * 100%), transparent);
   font-family: "Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI",
                "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
                "HarmonyOS Sans SC", "Source Han Sans SC", "Noto Sans CJK SC",
@@ -1308,10 +1309,9 @@ input[type="color"]:hover { border-color: var(--wui-stroke-strong); }
 }
 
 /* ==========================================================================
-   17. 兜底：若标题栏注入层仍对设置窗套用「透明界面」规则，
-   这里用更高特异性把窗口底色锁成 #F3F3F3，避免浅色文字压在深色半透明底上。
-   （正常情况下后端会切断该注入，本规则不生效。）
+   17. v5.4.3：透明界面滑块生效 —— 窗口底色按 --fnos-ui-a 混入透明（不再锁死实色）。
+   卡片 / 控件仍不透明，保证浅色文字可读。
    ========================================================================== */
 html.fnos-ui-transparent.fnos-ui-transparent > body {
-  background: var(--wui-bg-window) !important;
+  background: color-mix(in srgb, var(--wui-bg-window) calc(var(--fnos-ui-a, 1) * 100%), transparent) !important;
 }

@@ -3205,6 +3205,18 @@ function __cornerRadius(v) {
 function __cornerIsHalf(v) { return __cornerNorm(v).indexOf('half') === 0; }
 
 // ============ v5.4.2：Windows 原生材质（Acrylic） ============
+// v5.4.3：WinUI 原生窗口外壳。透明窗口在 Windows 上拿不到 DWM 阴影/描边，也合成不出真磨砂，
+// 这正是"没阴影、没边框、露透明底"的根因。改非透明后：系统 8px 圆角 + 系统阴影 + 1px 描边 +
+// 原生 Acrylic/Mica 材质全部由 DWM 提供，与 Win11 资源管理器一致。
+function __wuiSolidBg() {
+  try { return require('electron').nativeTheme.shouldUseDarkColors ? '#202020' : '#F3F3F3'; } catch (_) { return '#F3F3F3'; }
+}
+function __wuiChromeOpts() {
+  if (process.platform !== 'win32') {
+    return { transparent: false, roundedCorners: true, hasShadow: true, backgroundColor: '#14121b' };
+  }
+  return { transparent: false, roundedCorners: true, hasShadow: true, backgroundColor: __wuiSolidBg() };
+}
 // 标题栏材质选「磨砂」时，给窗口挂系统原生材质，由 DWM 画磨砂玻璃（不再依赖自绘抓屏采样）。
 // 仅 Windows 11 22H2（build 22621）及以上支持，低版本自动回落纯色。
 // 注意：Electron 的 setBackgroundMaterial('none') 会把窗口背景刷成白色，关闭材质后必须
@@ -3231,7 +3243,7 @@ function __applyNativeMaterial(win, on) {
     const __on = (typeof on === 'boolean') ? on : __materialWanted();
     if (__on) { win.setBackgroundMaterial('acrylic'); return; }
     win.setBackgroundMaterial('none');
-    try { win.setBackgroundColor('#00000000'); } catch (_) {}
+    try { win.setBackgroundColor(__wuiSolidBg()); } catch (_) {}
   } catch (_) {}
 }
 function __applyNativeMaterialAll(on) {
@@ -3241,6 +3253,16 @@ function __applyNativeMaterialAll(on) {
     }
   } catch (_) {}
 }
+// 深浅色切换时刷新非透明窗口底色（磨砂时背景由材质接管，不动）
+function __refreshWuiChromeBg() {
+  try {
+    if (__materialWanted()) return;
+    for (const w of [mainWindow, settingsWindow]) {
+      try { if (w && !w.isDestroyed()) w.setBackgroundColor(__wuiSolidBg()); } catch (_) {}
+    }
+  } catch (_) {}
+}
+try { require('electron').nativeTheme.on('updated', () => { try { __refreshWuiChromeBg(); } catch (_) {} }); } catch (_) {}
 try {
   app.on('browser-window-created', (_e, win) => {
     try {
@@ -7411,10 +7433,8 @@ function createSettingsWindow() {
     // macOS 上「透明窗 + hiddenInset」会让原生红绿灯的命中区域失效（按钮看得见、点不动/行为乱），
     // 这是 Electron 的已知限制。mac 改为不透明窗（用户本来也不要"透出桌面"），
     // 圆角仍由系统 roundedCorners 提供；Windows 保持透明窗不变。
-    transparent: process.platform !== 'darwin',
-    roundedCorners: __ROUNDED_CORNERS, // v2.15.71：关闭 Win11 系统 8px 外层圆角，圆角由页面 clip-path 20px 统一绘制
-    // v5.1.5：mac 已改为不透明窗，底色必须给实色（否则整窗透白）
-    backgroundColor: process.platform === 'darwin' ? '#14121b' : '#00000000',
+    // v5.4.3：与主窗一致改非透明原生外壳（系统圆角+阴影+描边+材质），去掉透明底/无阴影问题
+    ...__wuiChromeOpts(),
     autoHideMenuBar: true,
     frame: process.platform === 'darwin', titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default', // v2.15.2：mac 原生红绿灯，Windows 无边框 + settings-preload 注入自绘标题栏
     icon: ICON_PATH,
@@ -12461,15 +12481,10 @@ function createMainWindow(partition, loadTarget) {
     // macOS 上「透明窗 + hiddenInset」会让原生红绿灯的命中区域失效（按钮看得见、点不动/行为乱），
     // 这是 Electron 的已知限制。mac 改为不透明窗（用户本来也不要"透出桌面"），
     // 圆角仍由系统 roundedCorners 提供；Windows 保持透明窗不变。
-    transparent: process.platform !== 'darwin',
-    roundedCorners: __ROUNDED_CORNERS, // v2.15.79: Win11 DWM still draws a #444444 border layer on frameless transparent windows (1px logical, ~4px on high DPI, plus an 8px system radius). Pixel sampling of the user screenshot shows a 4px rgb(68,68,68) band spanning the full window width at the very top, with ~5px curved ends, sitting between two black lines; it reappears on the top/left/right edges whenever the window is resized. Turning roundedCorners off removes the DWM decoration layer, so the band goes away; the visible 20px corners are still drawn by the page clip-path, exactly like the settings window already does.
-    // v5.1.10（用户截图工单）：mac 不透明窗底色必须给实色，旧值 #00030610 仅 6% 不透明，
-    // 会让标题栏白色预留区 + 圆角外四角露出白色窗口底（用户截图里"隐藏任务栏上方那块白"）。
-    // v5.4.0（用户工单：标题栏圆角外残留一个透明方块）——Windows 主窗旧值 #00030610 是 6% 黑，
-    // 窗口本身是矩形，标题栏却画了 10px 圆角，圆角外那一小块矩形透出 6% 黑，叠在浅色桌面上
-    // 形成可见的"透明方块"。改为全透明 #00000000（与设置窗一致），圆角外直接透出桌面，
-    // 方块消失，圆角形状干净。
-    backgroundColor: process.platform === 'darwin' ? '#14121b' : '#00000000',
+    // v5.4.3（用户要求 Win11 观感：阴影+描边+真磨砂+无透明底）：改非透明原生窗口外壳。
+    // 透明窗口在 Windows 上拿不到 DWM 阴影/描边、也合成不出 Acrylic；非透明后系统提供
+    // 8px 圆角 + 阴影 + 1px 描边 + 材质。圆角不再靠页面 clip-path（titlebar-inject 已同步去掉）。
+    ...__wuiChromeOpts(),
     show: false,
     paintWhenInitiallyHidden: true,
     // v1.48.0：无边框窗口 + 注入自定义标题栏（与参考客户端 fntv 一致）。

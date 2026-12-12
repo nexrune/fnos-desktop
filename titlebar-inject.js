@@ -28,9 +28,9 @@ module.exports = function injectTitleBar(ctx) {
     // 统一写成一个变量 --fnos-ui-a（0~1 不透明度），各页把硬编码 .38 换成 var(--fnos-ui-a,.38)，
     // 于是拖动滑块时所有页面背景同步变化。
     function __applyUiAlpha(pct) {
-      // WinUI 浅色变体：设置窗固定实色 #F3F3F3，不响应「透明界面」滑块（保存/广播逻辑不变）
-      if (__WINUI_LIGHT) return;
-      // WinUI 深色主窗：标题栏固定不透明 #05060a，屏蔽「透明界面」滑块对 html 的副作用
+      // v5.4.3：设置窗恢复「透明界面」滑块（用户反馈"设置页的透明效果哪去了"）。
+      // 背景透明度由 settings.css 用 --fnos-ui-a 消费；卡片仍不透明保证可读。
+      // WinUI 深色主窗：标题栏固定不透明，屏蔽滑块对 html 的副作用
       if (__WINUI_DARK_SHELL) return;
       try {
         const p = (pct == null || !isFinite(Number(pct))) ? 62 : Math.max(0, Math.min(100, Number(pct)));
@@ -73,7 +73,7 @@ module.exports = function injectTitleBar(ctx) {
         __th.id = 'fnos-tb-theme';
         __th.textContent = [
           ':root{',
-          '--fnos-tb-bg:#F3F3F3;--fnos-tb-bg-frost:rgba(243,243,243,0.55);--fnos-tb-fg:rgba(0,0,0,0.8956);',
+          '--fnos-tb-bg:#F3F3F3;--fnos-tb-bg-frost:rgba(243,243,243,0.55);--fnos-tb-fg:rgba(0,0,0,0.8956);--fnos-tb-ring:rgba(0,0,0,0.12);',
           '--fnos-tb-hover:rgba(0,0,0,0.06);--fnos-tb-pressed:rgba(0,0,0,0.10);',
           '--fnos-tb-close-hover:#C42B1C;--fnos-tb-close-pressed:#A4262C;--fnos-tb-close-fg:#FFFFFF;',
           '--fnos-tb-acct-bg:#FFFFFF;--fnos-tb-acct-bg-hover:#F6F6F6;--fnos-tb-acct-stroke:rgba(0,0,0,0.1608);',
@@ -86,7 +86,7 @@ module.exports = function injectTitleBar(ctx) {
           '}',
           '@media (prefers-color-scheme: dark){',
           ':root{',
-          '--fnos-tb-bg:#202020;--fnos-tb-bg-frost:rgba(32,32,32,0.55);--fnos-tb-fg:rgba(255,255,255,0.8956);',
+          '--fnos-tb-bg:#202020;--fnos-tb-bg-frost:rgba(32,32,32,0.55);--fnos-tb-fg:rgba(255,255,255,0.8956);--fnos-tb-ring:rgba(255,255,255,0.12);',
           '--fnos-tb-hover:rgba(255,255,255,0.06);--fnos-tb-pressed:rgba(255,255,255,0.10);',
           '--fnos-tb-close-hover:#C42B1C;--fnos-tb-close-pressed:#A4262C;--fnos-tb-close-fg:#FFFFFF;',
           '--fnos-tb-acct-bg:#2D2D2D;--fnos-tb-acct-bg-hover:#323232;--fnos-tb-acct-stroke:rgba(255,255,255,0.1608);',
@@ -978,8 +978,8 @@ module.exports = function injectTitleBar(ctx) {
         // 下两角必须直角：标题栏与内容区交界处不能有圆角缺口——否则关闭按钮的 hover 底色
         // 会被下圆角裁成"胶囊形"（用户截图里 X 变形的根因）。
         if (__WINUI_DARK_SHELL) {
-          const __R = '10px 10px 0 0';
-          const __C = 'inset(0 round 10px 10px 0 0)';
+          const __R = '8px 8px 0 0';
+          const __C = 'inset(0 round 8px 8px 0 0)';
           try { bar.style.setProperty('border-radius', __R, 'important'); } catch (_) {}
           try { bar.style.setProperty('corner-shape', 'round', 'important'); } catch (_) {}
           const __layers = [bar.__bgLayer, bar.__frostClip, bar.__shapeLayer];
@@ -1517,13 +1517,43 @@ module.exports = function injectTitleBar(ctx) {
         const __prev = __barShown;
         __barShown = !!v;
         if (__prev === __barShown) return;
-        if (__barShown) { try { __applyWinCornerStyle(); } catch (_) {} return; }
-        // 隐藏：等标题栏滑出 + 淡出结束（≈190ms）再恢复圆角，避免过渡中途露出缺口
-        __barFuseTimer = setTimeout(function () {
-          __barFuseTimer = 0;
-          if (__barShown) return;   // 期间又被 show 回来了
-          try { __applyWinCornerStyle(); } catch (_) {}
-        }, 190);
+        try { __applyWuiChrome(); } catch (_) {}
+      } catch (_) {}
+    }
+
+    // v5.4.3：WinUI 原生外壳的页面侧配套 ——
+    //  ① 1px 描边环（系统阴影之外的 crisp 边线，Win11 观感）；
+    //  ② 内容让位跟随标题栏显隐：标题栏隐藏时内容铺满整窗（去掉那条露壁纸/底色的透明带），
+    //     显示时再让出标题栏高度；登录页恒铺满（背景图不滚动、底部不多出一截）。
+    function __isLoginPage() {
+      try { return /(^|\/)login\.html([?#]|$)/i.test(String(location.href || '')); } catch (_) { return false; }
+    }
+    function __applyWuiChrome() {
+      try {
+        if (!(__WINUI_LIGHT || __WINUI_DARK_SHELL)) return;
+        // 描边环
+        if (!document.getElementById('fnos-wui-ring')) {
+          const ring = document.createElement('div');
+          ring.id = 'fnos-wui-ring';
+          (document.documentElement || document.body).appendChild(ring);
+        }
+        let st = document.getElementById('fnos-wui-chrome');
+        if (!st) {
+          st = document.createElement('style');
+          st.id = 'fnos-wui-chrome';
+          (document.head || document.documentElement).appendChild(st);
+        }
+        const __login = __isLoginPage();
+        const __offset0 = (!__barShown) || __login;
+        st.textContent = [
+          '#fnos-wui-ring{position:fixed;inset:0;border:1px solid var(--fnos-tb-ring,rgba(0,0,0,0.12));border-radius:8px;pointer-events:none;z-index:2147483647;box-sizing:border-box;}',
+          __offset0
+            ? 'html:root{padding-top:0 !important;}html:root>body{transform:none !important;height:100vh !important;max-height:100vh !important;min-height:0 !important;}'
+            : '',
+          __login
+            ? 'html:root,body{overflow:hidden !important;}html:root>body{height:100vh !important;max-height:100vh !important;}.bg-wrap,.bg{position:fixed !important;inset:0 !important;background-attachment:fixed !important;background-size:cover !important;background-position:center !important;}'
+            : '',
+        ].join('\n');
       } catch (_) {}
     }
 
@@ -1540,18 +1570,9 @@ module.exports = function injectTitleBar(ctx) {
           (document.documentElement || document.head || document.body).appendChild(el);
         }
         if (__WINUI_LIGHT || __WINUI_DARK_SHELL) {
-          // v5.4.2（用户要求）：WinUI 窗口只保留小圆角 10px。
-          //   标题栏显示时：上两角直角（由标题栏自己的 10px 上圆角画外轮廓），与标题栏下沿直角融合；
-          //   标题栏隐藏时：上两角恢复 10px 圆角。
-          // 下两角恒为 10px。过渡用 clip-path 动画（140ms，ease-out）。
-          const __pw = (px) => 'calc(' + px + 'px / var(--fnos-f, 1))';
-          const __top = __barShown ? 0 : 10;
-          const __wr = __pw(__top) + ' ' + __pw(__top) + ' ' + __pw(10) + ' ' + __pw(10);
-          // 只写 body：标题栏 bar 挂在 <html> 下（root()），写 html 的 clip-path 有把 bar 一起裁掉的风险
-          // （Chromium 对根元素 clip-path 的支持本就不稳，见本文件其它注释）。
-          el.textContent = 'html:root>body{clip-path:inset(0 round ' + __wr + ') !important;'
-            + '-webkit-clip-path:inset(0 round ' + __wr + ') !important;'
-            + 'transition:clip-path .14s ease-out !important;}';
+          // v5.4.3：窗口改非透明原生外壳后，圆角/阴影/描边由系统 DWM 提供（8px），
+          // 页面不再画 clip-path 圆角（否则会在系统圆角外再裁一层、露出窗口底色方块）。
+          el.textContent = 'html:root,html:root>body{clip-path:none !important;-webkit-clip-path:none !important;border-radius:0 !important;}';
           return;
         }
         // v3.0.74：half（半圆角）= 窗口上方左右两角直角 + 下方（标题栏下方另一端）左右两角 20px 圆角。
@@ -2427,7 +2448,7 @@ module.exports = function injectTitleBar(ctx) {
             'z-index:2147483647', 'display:flex', 'align-items:center',
             'justify-content:space-between', 'box-sizing:border-box',
             'pointer-events:none',
-            'border-radius:10px 10px 0 0',
+            'border-radius:8px 8px 0 0',
             'overflow:hidden',
             'background:var(--fnos-tb-bg, #F3F3F3)',
             'border-bottom:none',
@@ -2449,7 +2470,7 @@ module.exports = function injectTitleBar(ctx) {
             'z-index:2147483647', 'display:flex', 'align-items:center',
             'justify-content:space-between', 'box-sizing:border-box',
             'pointer-events:none',
-            'border-radius:10px 10px 0 0',
+            'border-radius:8px 8px 0 0',
             // v5.4.1：给标题栏加 clip。右上角是 10px 圆角，若不裁剪，关闭按钮的
             // 直角 hover 底色会顶到圆角外面，在浅色背景上又变成一块"透明方块"。
             'overflow:hidden',
@@ -2645,8 +2666,11 @@ module.exports = function injectTitleBar(ctx) {
             // v3.0.69：把按钮的 CSS 矩形一并上报，主进程用它算菜单锚点（不再靠"ready 时取光标 - 18"）
             let __ma = null;
             try {
-              const __r = menuBtn.getBoundingClientRect();
-              __ma = { left: Math.round(__r.left), bottom: Math.round(__r.bottom) };
+              // v5.4.3：锚点用标题栏的**布局**高度（offsetHeight 不受 transform 影响），
+              // 不用 getBoundingClientRect（自动隐藏时 bar 被 translate，rect 会偏到内容区，
+              // 导致菜单悬空不贴标题栏）。left 取 0 = 窗口左缘，菜单与标题栏左对齐。
+              const __bh = (bar && bar.offsetHeight) ? bar.offsetHeight : 34;
+              __ma = { left: 0, bottom: Math.round(__bh) };
             } catch (_) { __ma = null; }
             ipcRenderer.send('app-popup-menu', __ma);
             bar.__menuOpen = true;
@@ -3460,6 +3484,8 @@ module.exports = function injectTitleBar(ctx) {
       } catch (_) {}
       // v3.0.70：窗口四角直角/圆角（必须在 __padStyle 之后落，保证覆盖生效）
       __applyWinCornerStyle();
+      // v5.4.3：描边环 + 内容让位跟随显隐 + 登录页铺满（必须在 __padStyle 之后落）
+      try { __applyWuiChrome(); } catch (_) {}
       // v2.17.0（DPI 方案 A）：飞牛桌面应用网格的列/行/间距是 JS 直接写的 inline style
       // （repeat(auto-fill,100px)/110px/10px），CSS 选择器匹配不到（无 class/id），须用 JS 覆盖为
       // calc(Npx * var(--ui-scale)) 以跟随 --ui-scale。React 重渲染会重置 inline style，故用

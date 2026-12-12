@@ -23,168 +23,6 @@
     <section class="settings-section">
       <div class="section-title">
         <span class="bar"></span>
-        <h2>启动密码</h2>
-      </div>
-      <p class="section-desc">设置后，每次启动 FNOS 或从托盘恢复都需要输入密码；密码通过系统凭据加密保存。</p>
-
-      <div id="pwd-status" class="pwd-status">
-        <span class="dot-ok"></span><span>当前已设置启动密码</span>
-      </div>
-
-      <form id="pwd-form" class="lock-form" autocomplete="off">
-        <div class="input-wrap glass-input" id="old-wrap">
-          <input id="old-pwd" type="password" placeholder="当前密码" autocomplete="off" spellcheck="false" />
-        </div>
-        <div class="input-wrap glass-input">
-          <input id="new-pwd" type="password" placeholder="新密码（至少 4 位，留空取消密码）" autocomplete="new-password" spellcheck="false" />
-        </div>
-        <div class="input-wrap glass-input">
-          <input id="confirm-pwd" type="password" placeholder="再次输入新密码" autocomplete="new-password" spellcheck="false" />
-        </div>
-        <div id="pwd-error" class="lock-error" hidden></div>
-        <div class="setup-actions">
-          <button type="button" class="btn-ghost" id="pwd-cancel">清除</button>
-          <button type="submit" class="btn-primary" id="pwd-save">保存密码</button>
-        </div>
-      </form>
-
-      <div class="auto-lock-wrap">
-        <div class="hotkey-row">
-          <div class="hotkey-label">
-            <div class="hotkey-title">无操作自动锁定</div>
-            <div class="hotkey-sub">离开后键鼠无操作达到设定时长，自动锁定并隐藏所有窗口；恢复时需在锁屏页输入启动密码。全屏播放视频时不触发。</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto">
-            <div class="glass-select" data-select="auto-lock" data-value="0" tabindex="0">
-              <span class="glass-select-value">关闭</span>
-              <svg class="glass-select-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <div class="glass-select-menu">
-                <div class="glass-select-option" data-value="0">关闭</div>
-                <div class="glass-select-option" data-value="1">1 分钟</div>
-                <div class="glass-select-option" data-value="3">3 分钟</div>
-                <div class="glass-select-option" data-value="5">5 分钟</div>
-                <div class="glass-select-option" data-value="10">10 分钟</div>
-                <div class="glass-select-option" data-value="20">20 分钟</div>
-                <div class="glass-select-option" data-value="30">30 分钟</div>
-                <div class="glass-select-option" data-value="60">1 小时</div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div id="auto-lock-hint" class="hotkey-sub" style="margin-top:8px"></div>
-      </div>
-    </section>
-
-    <!-- v2.0.0：开机自启动（v2.4.0 需求 2.2：文案固定） -->
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
-        <h2>开机自启动</h2>
-      </div>
-      <!-- 需求 2.2：提示语固定 -->
-      <p class="section-desc">开启后，桌面快捷方式打开应用速度会大幅提升。</p>
-      <div class="autostart-row">
-        <label class="switch-label">
-          <input type="checkbox" id="autostart-toggle" class="switch-input" />
-          <span class="switch-slider"></span>
-          <!-- 需求 2.2：开关文字固定，不随开关状态变化 -->
-          <span class="switch-text" id="autostart-text">开机自动启动飞牛（后台托盘常驻，不显示主界面）</span>
-        </label>
-        <div id="autostart-hint" class="hotkey-sub" style="margin-top:8px"></div>
-      </div>
-    </section>
-
-    <!-- v4.0.48：保持登录状态（用户需求：全局一个开关，覆盖主程序 / 页内应用 / 独立应用窗） -->
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
-        <h2>登录状态</h2>
-      </div>
-      <p class="section-desc">开启后，涉及密码/账户登录的地方都会保持登录，重启客户端不用再登；只有你主动退出登录才会失效。</p>
-      <div class="autostart-row">
-        <label class="switch-label">
-          <input type="checkbox" id="keep-login-toggle" class="switch-input" checked />
-          <span class="switch-slider"></span>
-          <span class="switch-text" id="keep-login-text">保持登录状态（主程序 / 桌面内应用 / 快捷方式应用）</span>
-        </label>
-        <div id="keep-login-hint" class="hotkey-sub" style="margin-top:8px"></div>
-      </div>
-    </section>
-
-    <!-- v2.0.0：多账号管理 -->
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
-        <h2>账号管理</h2>
-      </div>
-      <p class="section-desc">管理已登录的 NAS 账号，支持多账号同时在线，快速切换。</p>
-      <div id="account-list" class="account-list-container">
-        <div id="account-loading">加载中...</div>
-      </div>
-      <div style="margin-top:12px">
-        <button id="account-add-btn" class="settings-btn">+ 登录其它账号</button>
-      </div>
-    </section>
-
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
-        <h2>快捷键</h2>
-      </div>
-      <p class="section-desc">在输入框中按下组合键即可设置。留空则禁用该快捷键。</p>
-
-      <div class="hotkey-row">
-        <div class="hotkey-label">
-          <div class="hotkey-title">一键锁定</div>
-          <div class="hotkey-sub">锁定后自动最小化到托盘，点击托盘需输入启动密码恢复</div>
-        </div>
-        <div class="hotkey-input-wrap">
-          <input type="text" id="hk-lock" class="hotkey-input glass-input" readonly
-                 placeholder="点击此处并按下组合键" spellcheck="false" />
-          <button type="button" class="hotkey-clear" data-target="hk-lock" title="清除">×</button>
-        </div>
-      </div>
-
-      <div class="hotkey-row">
-        <div class="hotkey-label">
-          <div class="hotkey-title">一键隐藏 / 呼出</div>
-          <div class="hotkey-sub">隐藏所有窗口和托盘图标；再次按下呼出</div>
-        </div>
-        <div class="hotkey-input-wrap">
-          <input type="text" id="hk-hide" class="hotkey-input glass-input" readonly
-                 placeholder="点击此处并按下组合键" spellcheck="false" />
-          <button type="button" class="hotkey-clear" data-target="hk-hide" title="清除">×</button>
-        </div>
-      </div>
-
-      <div id="hk-error" class="lock-error" hidden style="margin-top:12px"></div>
-
-      <div class="setup-actions" style="margin-top:18px">
-        <button type="button" class="btn-ghost" id="hk-reset">恢复默认</button>
-        <button type="button" class="btn-primary" id="hk-save">保存快捷键</button>
-      </div>
-    </section>
-
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
-        <h2>应用外网地址（URL 重写）</h2>
-      </div>
-      <p class="section-desc">
-        程序内点击飞牛主页的应用图标时，会按下方规则把内网地址替换成你配置的外网地址，用于外网访问特定应用。
-        留空表示不重写。规则格式：<code>内网端口或路径片段 → 外网完整地址</code>。
-      </p>
-      <div id="rewrite-list" class="rewrite-list"></div>
-      <div class="setup-actions" style="margin-top:12px">
-        <button type="button" class="btn-ghost" id="rw-add">+ 添加规则</button>
-        <button type="button" class="btn-primary" id="rw-save">保存规则</button>
-      </div>
-      <div id="rw-error" class="lock-error" hidden style="margin-top:10px"></div>
-    </section>
-
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
         <h2>界面</h2>
       </div>
       <!-- v1.52.0：自定义标题栏自动隐藏开关 -->
@@ -375,6 +213,170 @@
         <span id="opt-status" class="lock-status" style="margin-left:12px"></span>
       </div>
     </section>
+
+    <section class="settings-section">
+      <div class="section-title">
+        <span class="bar"></span>
+        <h2>启动密码</h2>
+      </div>
+      <p class="section-desc">设置后，每次启动 FNOS 或从托盘恢复都需要输入密码；密码通过系统凭据加密保存。</p>
+
+      <div id="pwd-status" class="pwd-status">
+        <span class="dot-ok"></span><span>当前已设置启动密码</span>
+      </div>
+
+      <form id="pwd-form" class="lock-form" autocomplete="off">
+        <div class="input-wrap glass-input" id="old-wrap">
+          <input id="old-pwd" type="password" placeholder="当前密码" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="input-wrap glass-input">
+          <input id="new-pwd" type="password" placeholder="新密码（至少 4 位，留空取消密码）" autocomplete="new-password" spellcheck="false" />
+        </div>
+        <div class="input-wrap glass-input">
+          <input id="confirm-pwd" type="password" placeholder="再次输入新密码" autocomplete="new-password" spellcheck="false" />
+        </div>
+        <div id="pwd-error" class="lock-error" hidden></div>
+        <div class="setup-actions">
+          <button type="button" class="btn-ghost" id="pwd-cancel">清除</button>
+          <button type="submit" class="btn-primary" id="pwd-save">保存密码</button>
+        </div>
+      </form>
+
+      <div class="auto-lock-wrap">
+        <div class="hotkey-row">
+          <div class="hotkey-label">
+            <div class="hotkey-title">无操作自动锁定</div>
+            <div class="hotkey-sub">离开后键鼠无操作达到设定时长，自动锁定并隐藏所有窗口；恢复时需在锁屏页输入启动密码。全屏播放视频时不触发。</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto">
+            <div class="glass-select" data-select="auto-lock" data-value="0" tabindex="0">
+              <span class="glass-select-value">关闭</span>
+              <svg class="glass-select-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <div class="glass-select-menu">
+                <div class="glass-select-option" data-value="0">关闭</div>
+                <div class="glass-select-option" data-value="1">1 分钟</div>
+                <div class="glass-select-option" data-value="3">3 分钟</div>
+                <div class="glass-select-option" data-value="5">5 分钟</div>
+                <div class="glass-select-option" data-value="10">10 分钟</div>
+                <div class="glass-select-option" data-value="20">20 分钟</div>
+                <div class="glass-select-option" data-value="30">30 分钟</div>
+                <div class="glass-select-option" data-value="60">1 小时</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="auto-lock-hint" class="hotkey-sub" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <!-- v2.0.0：开机自启动（v2.4.0 需求 2.2：文案固定） -->
+    <section class="settings-section">
+      <div class="section-title">
+        <span class="bar"></span>
+        <h2>开机自启动</h2>
+      </div>
+      <!-- 需求 2.2：提示语固定 -->
+      <p class="section-desc">开启后，桌面快捷方式打开应用速度会大幅提升。</p>
+      <div class="autostart-row">
+        <label class="switch-label">
+          <input type="checkbox" id="autostart-toggle" class="switch-input" />
+          <span class="switch-slider"></span>
+          <!-- 需求 2.2：开关文字固定，不随开关状态变化 -->
+          <span class="switch-text" id="autostart-text">开机自动启动飞牛（后台托盘常驻，不显示主界面）</span>
+        </label>
+        <div id="autostart-hint" class="hotkey-sub" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <!-- v4.0.48：保持登录状态（用户需求：全局一个开关，覆盖主程序 / 页内应用 / 独立应用窗） -->
+    <section class="settings-section">
+      <div class="section-title">
+        <span class="bar"></span>
+        <h2>登录状态</h2>
+      </div>
+      <p class="section-desc">开启后，涉及密码/账户登录的地方都会保持登录，重启客户端不用再登；只有你主动退出登录才会失效。</p>
+      <div class="autostart-row">
+        <label class="switch-label">
+          <input type="checkbox" id="keep-login-toggle" class="switch-input" checked />
+          <span class="switch-slider"></span>
+          <span class="switch-text" id="keep-login-text">保持登录状态（主程序 / 桌面内应用 / 快捷方式应用）</span>
+        </label>
+        <div id="keep-login-hint" class="hotkey-sub" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <!-- v2.0.0：多账号管理 -->
+    <section class="settings-section">
+      <div class="section-title">
+        <span class="bar"></span>
+        <h2>账号管理</h2>
+      </div>
+      <p class="section-desc">管理已登录的 NAS 账号，支持多账号同时在线，快速切换。</p>
+      <div id="account-list" class="account-list-container">
+        <div id="account-loading">加载中...</div>
+      </div>
+      <div style="margin-top:12px">
+        <button id="account-add-btn" class="settings-btn">+ 登录其它账号</button>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <div class="section-title">
+        <span class="bar"></span>
+        <h2>快捷键</h2>
+      </div>
+      <p class="section-desc">在输入框中按下组合键即可设置。留空则禁用该快捷键。</p>
+
+      <div class="hotkey-row">
+        <div class="hotkey-label">
+          <div class="hotkey-title">一键锁定</div>
+          <div class="hotkey-sub">锁定后自动最小化到托盘，点击托盘需输入启动密码恢复</div>
+        </div>
+        <div class="hotkey-input-wrap">
+          <input type="text" id="hk-lock" class="hotkey-input glass-input" readonly
+                 placeholder="点击此处并按下组合键" spellcheck="false" />
+          <button type="button" class="hotkey-clear" data-target="hk-lock" title="清除">×</button>
+        </div>
+      </div>
+
+      <div class="hotkey-row">
+        <div class="hotkey-label">
+          <div class="hotkey-title">一键隐藏 / 呼出</div>
+          <div class="hotkey-sub">隐藏所有窗口和托盘图标；再次按下呼出</div>
+        </div>
+        <div class="hotkey-input-wrap">
+          <input type="text" id="hk-hide" class="hotkey-input glass-input" readonly
+                 placeholder="点击此处并按下组合键" spellcheck="false" />
+          <button type="button" class="hotkey-clear" data-target="hk-hide" title="清除">×</button>
+        </div>
+      </div>
+
+      <div id="hk-error" class="lock-error" hidden style="margin-top:12px"></div>
+
+      <div class="setup-actions" style="margin-top:18px">
+        <button type="button" class="btn-ghost" id="hk-reset">恢复默认</button>
+        <button type="button" class="btn-primary" id="hk-save">保存快捷键</button>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <div class="section-title">
+        <span class="bar"></span>
+        <h2>应用外网地址（URL 重写）</h2>
+      </div>
+      <p class="section-desc">
+        程序内点击飞牛主页的应用图标时，会按下方规则把内网地址替换成你配置的外网地址，用于外网访问特定应用。
+        留空表示不重写。规则格式：<code>内网端口或路径片段 → 外网完整地址</code>。
+      </p>
+      <div id="rewrite-list" class="rewrite-list"></div>
+      <div class="setup-actions" style="margin-top:12px">
+        <button type="button" class="btn-ghost" id="rw-add">+ 添加规则</button>
+        <button type="button" class="btn-primary" id="rw-save">保存规则</button>
+      </div>
+      <div id="rw-error" class="lock-error" hidden style="margin-top:10px"></div>
+    </section>
+
+    
 
     <section class="settings-section">
       <div class="section-title">
