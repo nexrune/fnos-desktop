@@ -111,7 +111,10 @@
      默认态 = 可见（opacity:1 / 无位移），动画状态由 .wui-prep / .wui-leave 临时叠加，
      即使动画链路异常，移除类后菜单仍是可见的。 */
   .panel {
-    transition: opacity 130ms ease-out, transform 130ms ease-out;
+    /* v5.4.2（用户要求「下拉式 + 淡出淡入 + WinUI3 手感」）：
+       入场 = 从标题栏下沿向下展开（translateY 负值 → 0）+ 淡入，WinUI FastOutSlowIn 曲线；
+       只动 opacity / transform，offsetWidth / getBoundingClientRect 的宽高不受影响。 */
+    transition: opacity 150ms cubic-bezier(.1,.9,.2,1), transform 180ms cubic-bezier(.1,.9,.2,1);
   }
   .panel:not([data-level="0"]) {
     /* 子菜单位移和时长都收小 */
@@ -120,7 +123,7 @@
   }
   .panel.wui-prep {
     opacity: 0;
-    transform: translateY(var(--wui-enter-y, -6px));
+    transform: translateY(var(--wui-enter-y, -8px));
     transition: none;
   }
   .panel.wui-leave {

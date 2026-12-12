@@ -82,9 +82,6 @@
   const autoLockSel = bindGlassSelect(document.querySelector('[data-select="auto-lock"]'));
   const autoLockHint = $('auto-lock-hint');
 
-  // v2.1.11：快捷方式打开应用后主程序后台化方式
-  const shortcutHideSel = bindGlassSelect(document.querySelector('[data-select="shortcut-hide-mode"]'));
-
   const DEFAULTS = { lockApp: 'Ctrl+Alt+L', hideAll: 'Ctrl+Alt+H' };
 
   function updateAutoLockHint(hasPwd, mins) {
@@ -1261,26 +1258,6 @@
     });
   }
 
-  // v2.1.11：快捷方式打开应用后主程序后台化方式（tray 隐藏到托盘 / minimize 最小化到任务栏）
-  if (shortcutHideSel) {
-    shortcutHideSel.addEventListener('change', async () => {
-      try {
-        const mode = shortcutHideSel.value === 'minimize' ? 'minimize' : 'tray';
-        const res = await fnosSettings.setShortcutHideMode(mode);
-        const statusEl = document.getElementById('app-action-status');
-        if (res && res.ok) {
-          if (statusEl) statusEl.textContent = '已保存：打开应用后主程序' + (mode === 'minimize' ? '最小化到任务栏' : '隐藏到托盘');
-        } else {
-          shortcutHideSel.value = mode === 'minimize' ? 'tray' : 'minimize'; // 回滚
-          if (statusEl) statusEl.textContent = '保存失败: ' + ((res && res.error) || '未知错误');
-        }
-      } catch (err) {
-        const statusEl = document.getElementById('app-action-status');
-        if (statusEl) statusEl.textContent = '保存失败: ' + (err?.message || '未知错误');
-      }
-    });
-  }
-
   // v2.0.0：开机自启动开关（v2.4.0 需求 2.2/2.5-3）：经 set-auto-launch({ enable }) 写注册表
   // （HKCU Run，开机命令不带应用 ID，禁用打包工具自启能力）；autostart-text 文字按需求固定不动，
   // 状态反馈写 autostart-hint。开关状态持久化于主进程 settings JSON（autoLaunch 字段）。
@@ -1354,10 +1331,6 @@
         const mins = Number(info?.autoLockMinutes) || 0;
         autoLockSel.value = String(mins);
         updateAutoLockHint(!!info?.hasPassword, mins);
-      }
-      // v2.1.11：加载快捷方式后台化方式
-      if (shortcutHideSel) {
-        shortcutHideSel.value = info?.shortcutHideMode === 'minimize' ? 'minimize' : 'tray';
       }
       loadLiveConfig();
       loadVlcConfig();
@@ -1475,287 +1448,6 @@
     refreshAccounts();
   }
 
-  // v2.1.10：应用快捷方式创建
-  const appListEl = document.getElementById('app-list');
-  const appListLoading = document.getElementById('app-list-loading');
-  const appListEmpty = document.getElementById('app-list-empty');
-  const appActionStatus = document.getElementById('app-action-status');
-  // v3.0.25（需求 2）：列表签名——用于静默比对，避免每次轮询都重绘导致闪烁/按钮状态丢失
-  let __appListSig = null;
-  async function markCreatedShortcuts() {
-    try {
-      if (!window.fnosSettings || !window.fnosSettings.listDesktopShortcuts) return;
-      const r = await window.fnosSettings.listDesktopShortcuts();
-      const created = (r && r.success && Array.isArray(r.data)) ? r.data : [];
-      if (!created.length) return;
-      const set = {};
-      created.forEach(n => { set[String(n)] = true; });
-      appListEl.querySelectorAll('.app-card').forEach(card => {
-        const nameEl = card.querySelector('.app-card-name');
-        const btn = card.querySelector('.shortcut-btn');
-        if (!nameEl || !btn) return;
-        if (set[String(nameEl.textContent || '').trim()]) {
-          btn.textContent = '✓ 已创建';
-          btn.classList.add('success');
-          btn.disabled = true;
-          btn.dataset.created = '1';
-        }
-      });
-    } catch (_) {}
-  }
-
-  async function loadAppList(silent, forceRefresh) {
-    try {
-      if (!window.fnosSettings || !window.fnosSettings.getInstalledApps) {
-        if (appListLoading) appListLoading.textContent = '应用快捷方式创建功能不可用';
-        return;
-      }
-      const res = await window.fnosSettings.getInstalledApps({ forceIcons: !!forceRefresh });
-      if (appListLoading) appListLoading.style.display = 'none';
-      if (!res.success || !res.data || !res.data.length) {
-        if (appListEmpty) appListEmpty.style.display = 'block';
-        // v3.0.25（需求 2）：应用被卸载后自动清空旧卡片（此前只能靠关掉再打开设置页）
-        if (__appListSig !== null && __appListSig !== '') {
-          appListEl.innerHTML = '';
-          appListEl.style.display = 'none';
-          __appListSig = '';
-        }
-        return;
-      }
-      if (appListEmpty) appListEmpty.style.display = 'none';
-      // v3.0.25（需求 2）：自动感知——应用增删/改名/换图标都会改变签名；签名未变则静默跳过重绘
-      const __sig = res.data.map(function (a) {
-        return [a.appId, a.appName || a.name || a.title || '', a.iconPath || ''].join('~');
-      }).join('|');
-      if (silent && __appListSig === __sig) {
-        try { if (appActionStatus && !appActionStatus.textContent) appActionStatus.textContent = ''; } catch (_) {}
-        return;
-      }
-      __appListSig = __sig;
-      // v5.1.33（用户要求）：**保持飞牛服务端返回的原始顺序**，不排序。
-      // 但服务端在图标补齐前后可能给出不同顺序，导致"列表自己跳"。
-      // 这里只在会话内锁住第一次见到的顺序（appId → 序号），后续刷新一律按它排列；
-      // 新出现的应用追加到末尾。用户看到的就是稳定、且与飞牛原始顺序一致。
-      try {
-        if (!window.__appOrderIndex) window.__appOrderIndex = {};
-        const idx = window.__appOrderIndex;
-        res.data.forEach(a => { if (idx[a.appId] === undefined) idx[a.appId] = Object.keys(idx).length; });
-        res.data.sort((a, b) => (idx[a.appId] || 0) - (idx[b.appId] || 0));
-      } catch (_) {}
-      appListEl.innerHTML = '';
-      appListEl.style.display = 'grid';
-      res.data.forEach((app) => {
-        const card = document.createElement('div');
-        card.className = 'app-card';
-        const iconSrc = app.iconPath ? ('file://' + app.iconPath) : '';
-        card.innerHTML = 
-          '<label class="app-pick" style="display:flex;align-items:center;padding-right:2px">' +
-            '<input type="checkbox" class="app-sel" data-app-id="' + (app.appId || '') + '" checked />' +
-          '</label>' +
-          (iconSrc ? '<img class="app-card-icon" src="' + iconSrc + '" onerror="this.style.display=\'none\'" />' : '<div class="app-card-icon"></div>') +
-          '<div class="app-card-info">' +
-            '<div class="app-card-name">' + (app.appName || app.appId || '未命名') + '</div>' +
-            '<div class="app-card-addr">' + (app.nasAddress || '') + '</div>' +
-          '</div>' +
-          '<div class="app-card-actions">' +
-            '<button class="app-card-btn shortcut-btn" data-app-id="' + app.appId + '" title="创建桌面快捷方式">创建快捷方式</button>' +
-          '</div>';
-        appListEl.appendChild(card);
-      });
-      // v5.1.32（用户反馈：列表自动重排、看不出哪些已建过快捷方式）——
-      // 渲染后立刻向主进程要「桌面上已存在的 FNOS 快捷方式」清单，命中的卡片直接标成 ✓ 已创建 并禁用按钮。
-      // 这样不依赖「刚点过」的临时状态，重开设置页也还在。
-      markCreatedShortcuts();
-      // v5.2.5：勾选 + 一键创建（全部 / 部分）
-      try {
-        const bar = document.getElementById('shortcut-batch-bar');
-        if (bar) bar.style.display = 'flex';
-        const selAll = document.getElementById('app-sel-all');
-        const selCount = document.getElementById('app-sel-count');
-        const batchBtn = document.getElementById('shortcut-create-selected');
-        const batchStatus = document.getElementById('shortcut-batch-status');
-        const boxes = () => Array.from(appListEl.querySelectorAll('.app-sel'));
-        const syncCount = () => {
-          const all = boxes();
-          const n = all.filter((b) => b.checked).length;
-          if (selCount) selCount.textContent = '已选 ' + n + ' 个 / 共 ' + all.length + ' 个';
-          if (selAll) {
-            selAll.checked = all.length > 0 && n === all.length;
-            selAll.indeterminate = n > 0 && n < all.length;
-          }
-        };
-        boxes().forEach((b) => b.addEventListener('change', syncCount));
-        if (selAll && !selAll.__fnBound) {
-          selAll.__fnBound = true;
-          selAll.addEventListener('change', () => {
-            boxes().forEach((b) => { b.checked = selAll.checked; });
-            syncCount();
-          });
-        }
-        syncCount();
-        // v5.3.0（用户要求）：刷新应用列表和图标 —— 重新拉 FPK 清单与图标并重绘
-        const refreshBtn = document.getElementById('app-list-refresh');
-        if (refreshBtn && !refreshBtn.__fnBound) {
-          refreshBtn.__fnBound = true;
-          refreshBtn.addEventListener('click', async () => {
-            refreshBtn.disabled = true;
-            const old = refreshBtn.textContent;
-            refreshBtn.textContent = '刷新中…';
-            if (batchStatus) batchStatus.textContent = '正在刷新应用列表与图标…';
-            try {
-              await loadAppList(false, true);
-              if (batchStatus) batchStatus.textContent = '✓ 已刷新（应用列表与图标均重新获取）';
-              setTimeout(() => { if (batchStatus) batchStatus.textContent = ''; }, 4000);
-            } catch (e) {
-              if (batchStatus) batchStatus.textContent = '刷新失败：' + (e && e.message || e);
-            } finally {
-              refreshBtn.disabled = false;
-              refreshBtn.textContent = old;
-            }
-          });
-        }
-        if (batchBtn && !batchBtn.__fnBound) {
-          batchBtn.__fnBound = true;
-          batchBtn.addEventListener('click', async () => {
-          const picked = boxes().filter((b) => b.checked).map((b) => b.dataset.appId);
-          if (!picked.length) { if (batchStatus) batchStatus.textContent = '请先勾选要创建的应用'; return; }
-          batchBtn.disabled = true;
-          let ok = 0, fail = 0;
-          for (let i = 0; i < picked.length; i++) {
-            const appId = picked[i];
-            const appData = res.data.find((a) => a.appId === appId);
-            if (!appData) continue;
-            if (batchStatus) batchStatus.textContent = '正在创建 ' + (i + 1) + '/' + picked.length + '：' + (appData.appName || appId);
-            const cardBtn = appListEl.querySelector('.shortcut-btn[data-app-id="' + appId + '"]');
-            if (cardBtn) { cardBtn.disabled = true; cardBtn.textContent = '创建中...'; }
-            try {
-              const r = await window.fnosSettings.createDesktopShortcut({
-                appId: appData.appId,
-                appName: appData.appName || appData.appId,
-                iconPath: appData.iconPath || '',
-                nasAddress: appData.nasAddress || '',
-              });
-              if (r && r.success) {
-                ok++;
-                if (cardBtn) { cardBtn.textContent = '✓ 已创建'; cardBtn.classList.add('success'); }
-              } else {
-                fail++;
-                if (cardBtn) { cardBtn.textContent = '创建失败'; cardBtn.disabled = false; }
-              }
-            } catch (_) {
-              fail++;
-              if (cardBtn) { cardBtn.textContent = '创建失败'; cardBtn.disabled = false; }
-            }
-            await new Promise((r2) => setTimeout(r2, 120));
-          }
-          if (batchStatus) batchStatus.textContent = '✓ 完成：成功 ' + ok + ' 个，失败 ' + fail + ' 个';
-          setTimeout(() => { if (batchStatus) batchStatus.textContent = ''; }, 6000);
-          batchBtn.disabled = false;
-          markCreatedShortcuts();
-          });
-        }
-      } catch (_) {}
-      // 绑定事件
-      appListEl.querySelectorAll('.shortcut-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const appId = btn.dataset.appId;
-          const appData = res.data.find(a => a.appId === appId);
-          if (!appData) return;
-          btn.disabled = true;
-          btn.textContent = '创建中...';
-          try {
-            const result = await window.fnosSettings.createDesktopShortcut({
-              appId: appData.appId,
-              appName: appData.appName || appData.appId,
-              iconPath: appData.iconPath || '',
-              nasAddress: appData.nasAddress || '',
-            });
-            // 需求 2.1：结果反馈弹窗——成功固定文案"桌面快捷方式已生成"；
-            // 失败弹出主进程分类错误信息（权限不足 / 桌面路径不存在 / 其他）
-            if (result.success) {
-              btn.textContent = '✓ 已创建';
-              btn.classList.add('success');
-              if (appActionStatus) appActionStatus.textContent = '已创建快捷方式: ' + (appData.appName || appData.appId);
-              // v2.5.4 r20：去掉创建成功提示框（用户要求；按钮状态与状态栏反馈保留）
-            } else {
-              btn.textContent = '创建失败';
-              if (appActionStatus) appActionStatus.textContent = '创建失败: ' + (result.msg || '未知错误');
-              alert('创建失败：' + (result.msg || '未知错误'));
-            }
-          } catch (e) {
-            btn.textContent = '创建失败';
-            if (appActionStatus) appActionStatus.textContent = '创建失败: ' + e.message;
-            alert('创建失败：' + e.message);
-          }
-          setTimeout(() => { btn.disabled = false; btn.textContent = '创建快捷方式'; btn.classList.remove('success'); }, 3000);
-        });
-      });
-    } catch (e) {
-      if (appListLoading) appListLoading.textContent = '加载失败: ' + e.message;
-    }
-  }
-  loadAppList();
-  // v3.0.25（需求 2）：自动感知与联动改造——
-  //   以前只在设置页初始化时拉一次列表，新增应用后必须反复开关偏好设置才能看到；
-  //   现在：① 打开后 1.2s / 3.5s 补偿刷新（首次数据常未就绪）；
-  //        ② 每 10s 静默轮询（面板可见时）；③ 窗口重新聚焦 / 从隐藏恢复时立即刷新。
-  //   签名未变时不会重绘，因此轮询对用户完全无感。
-  try {
-    setTimeout(function () { loadAppList(true); }, 1200);
-    setTimeout(function () { loadAppList(true); }, 3500);
-    setInterval(function () { try { if (!document.hidden) loadAppList(true); } catch (_) {} }, 10000);
-    window.addEventListener('focus', function () { try { loadAppList(true); } catch (_) {} });
-    document.addEventListener('visibilitychange', function () { try { if (!document.hidden) loadAppList(true); } catch (_) {} });
-  } catch (_) {}
-
-  // ---- v2.1.17: FPK 图标管理器 API 配置 ----
-  const fpkEnabled = document.getElementById('fpk-enabled');
-  const fpkHost = document.getElementById('fpk-host');
-  const fpkPort = document.getElementById('fpk-port');
-  const fpkStatus = document.getElementById('fpk-status');
-  const fpkSave = document.getElementById('fpk-save');
-  const fpkTest = document.getElementById('fpk-test');
-  // 加载 FPK 配置
-  (async () => {
-    try {
-      const s = await fnosSettings.getSettings();
-      if (s.fpkApi && fpkEnabled) {
-        fpkEnabled.checked = !!s.fpkApi.enabled;
-        fpkHost.value = s.fpkApi.host || '';
-        fpkPort.value = s.fpkApi.port || 18080;
-      }
-    } catch (_) {}
-  })();
-  fpkTest?.addEventListener('click', async () => {
-    // 先临时保存当前输入值用于测试
-    await fnosSettings.setFpkApi({ enabled: fpkEnabled.checked, host: fpkHost.value.trim(), port: Number(fpkPort.value) || 18080 });
-    fpkStatus.textContent = '正在测试连接...';
-    fpkStatus.style.color = 'rgba(0,0,0,0.4458)';
-    const result = await fnosSettings.testFpkApi();
-    if (result.ok) {
-      fpkStatus.textContent = `连接成功！FPK 版本: ${result.version}`;
-      fpkStatus.style.color = '#0F7B0F';
-    } else {
-      fpkStatus.textContent = `连接失败: ${result.error}`;
-      fpkStatus.style.color = '#C42B1C';
-    }
-  });
-  fpkSave?.addEventListener('click', async () => {
-    const host = fpkHost.value.trim();
-    if (!host) {
-      fpkStatus.textContent = '请填写 FPK 服务地址';
-      fpkStatus.style.color = '#C42B1C';
-      return;
-    }
-    await fnosSettings.setFpkApi({
-      enabled: fpkEnabled.checked,
-      host: host,
-      port: Number(fpkPort.value) || 18080,
-    });
-    fpkStatus.textContent = '配置已保存';
-    fpkStatus.style.color = '#0F7B0F';
-  });
-
   // v4.0.36：清理应用缓存（设置 → 维护）。只清缓存，不动 Cookie/localStorage，登录态保留。
   (function initClearCache() {
     const btn = document.getElementById('btn-clear-cache');
@@ -1776,5 +1468,35 @@
         btn.textContent = old;
       }
     });
+  })();
+
+  // v5.4.2（用户要求）：登录页自定义背景图 —— 选择图片后立即生效，可一键恢复默认
+  (function initLoginBg() {
+    const pickBtn = document.getElementById('login-bg-pick');
+    const clearBtn = document.getElementById('login-bg-clear');
+    const pathEl = document.getElementById('login-bg-path');
+    if (!pickBtn || !window.fnosSettings || !window.fnosSettings.pickLoginBg) return;
+    const show = (p) => { if (pathEl) pathEl.textContent = p ? ('当前：' + p) : '当前：默认背景'; };
+    try {
+      Promise.resolve(window.fnosSettings.getSettings()).then((info) => {
+        show(info && info.loginBgImage ? String(info.loginBgImage) : '');
+      }).catch(() => {});
+    } catch (_) {}
+    pickBtn.addEventListener('click', async () => {
+      try {
+        const r = await window.fnosSettings.pickLoginBg();
+        if (!r || !r.ok || !r.path) return;
+        const s = await window.fnosSettings.setLoginBg(r.path);
+        if (s && s.ok) show(String(s.path || r.path));
+      } catch (_) {}
+    });
+    if (clearBtn) {
+      clearBtn.addEventListener('click', async () => {
+        try {
+          const s = await window.fnosSettings.setLoginBg('');
+          if (s && s.ok) show('');
+        } catch (_) {}
+      });
+    }
   })();
 })();

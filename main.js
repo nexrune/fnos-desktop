@@ -3190,11 +3190,10 @@ function decryptString(token) {
 }
 
 // v4.0.39：圆角五档归一化（旧值 round/half 自动迁移到「大」档，保持原观感不变）
+// v5.4.2（用户要求）：标题栏与窗口**只保留小圆角**（10px），设置页已移除两行圆角选项，
+// 这里统一锁死，存量配置与旧档位一律不再生效（MPV 影视窗等所有消费方一起跟随）。
 function __cornerNorm(v) {
-  if (v === 'round-small' || v === 'round-large' || v === 'half-small' || v === 'half-large' || v === 'square') return v;
-  if (v === 'round') return 'round-large';
-  if (v === 'half') return 'half-large';
-  return 'round-large';
+  return 'round-small';
 }
 // 圆角半径（DIP 像素）：小档 10 / 大档 20 / 直角 0
 function __cornerRadius(v) {
@@ -3204,6 +3203,84 @@ function __cornerRadius(v) {
 }
 // 是否为「半圆角」形态（标题栏：上圆下直；窗口：上直下圆）
 function __cornerIsHalf(v) { return __cornerNorm(v).indexOf('half') === 0; }
+
+// ============ v5.4.2：Windows 原生材质（Acrylic） ============
+// 标题栏材质选「磨砂」时，给窗口挂系统原生材质，由 DWM 画磨砂玻璃（不再依赖自绘抓屏采样）。
+// 仅 Windows 11 22H2（build 22621）及以上支持，低版本自动回落纯色。
+// 注意：Electron 的 setBackgroundMaterial('none') 会把窗口背景刷成白色，关闭材质后必须
+// 立刻把背景色改回全透明，否则窗口圆角外会露出一块白。
+function __nativeMaterialSupported() {
+  try {
+    if (process.platform !== 'win32') return false;
+    const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(os.release() || ''));
+    const build = m ? Number(m[3]) : 0;
+    return build >= 22621;
+  } catch (_) { return false; }
+}
+function __materialWanted() {
+  try {
+    const s = (cachedSettings && typeof cachedSettings === 'object') ? cachedSettings : loadSettings();
+    return String((s && s.titleBarMaterial) || 'solid') === 'frosted';
+  } catch (_) { return false; }
+}
+function __applyNativeMaterial(win, on) {
+  try {
+    if (!win || win.isDestroyed() || typeof win.setBackgroundMaterial !== 'function') return;
+    if (win.__isMenuPopup) return;   // 菜单浮层保持透明，不挂材质
+    if (!__nativeMaterialSupported()) return;
+    const __on = (typeof on === 'boolean') ? on : __materialWanted();
+    if (__on) { win.setBackgroundMaterial('acrylic'); return; }
+    win.setBackgroundMaterial('none');
+    try { win.setBackgroundColor('#00000000'); } catch (_) {}
+  } catch (_) {}
+}
+function __applyNativeMaterialAll(on) {
+  try {
+    for (const w of BrowserWindow.getAllWindows()) {
+      try { if (w && !w.isDestroyed()) __applyNativeMaterial(w, on); } catch (_) {}
+    }
+  } catch (_) {}
+}
+try {
+  app.on('browser-window-created', (_e, win) => {
+    try {
+      // 建窗时只在「磨砂」开启时挂材质：setBackgroundMaterial('none') 会把背景刷成白再改回透明，
+      // 新窗口上会闪一下白，所以默认材质（纯色）建窗时什么都不做。
+      setTimeout(() => { try { if (__materialWanted()) __applyNativeMaterial(win); } catch (_) {} }, 0);
+      if (win && win.webContents) {
+        win.webContents.on('did-finish-load', () => { try { __applyLoginBg(win); } catch (_) {} });
+      }
+    } catch (_) {}
+  });
+} catch (_) {}
+
+// ============ v5.4.2：登录页自定义背景图 ============
+const __loginBgKeys = new WeakMap();
+function __loginBgCss() {
+  try {
+    const s = loadSettings();
+    const p = String((s && s.loginBgImage) || '').trim();
+    if (!p) return '';
+    let href = '';
+    try { href = url.pathToFileURL(p).href; } catch (_) { href = 'file:///' + p.replace(/\\/g, '/'); }
+    return 'html,body,.bg-wrap,.bg{background-image:url("' + href.replace(/"/g, '\\"') + '") !important;'
+      + 'background-size:cover !important;background-position:center !important;background-repeat:no-repeat !important;}';
+  } catch (_) { return ''; }
+}
+function __applyLoginBg(win) {
+  try {
+    if (!win || win.isDestroyed() || !win.webContents) return;
+    let u = '';
+    try { u = String(win.webContents.getURL() || ''); } catch (_) { u = ''; }
+    if (!/login\.html(\?|#|$)/i.test(u)) return;
+    const old = __loginBgKeys.get(win);
+    if (old) { try { win.webContents.removeInsertedCSS(old); } catch (_) {} __loginBgKeys.delete(win); }
+    const css = __loginBgCss();
+    if (!css) return;
+    const key = win.webContents.insertCSS(css);
+    if (key) __loginBgKeys.set(win, key);
+  } catch (_) {}
+}
 
 function loadSettings() {
   if (cachedSettings) return cachedSettings;
@@ -4856,7 +4933,7 @@ function __menuAnchorFrom(hostWin, anchor) {
     const cb = hostWin.getContentBounds();
     let z = 1;
     try { z = hostWin.webContents.getZoomFactor() || 1; } catch (_) { z = 1; }
-    return { x: Math.round(cb.x + l * z), y: Math.round(cb.y + b * z + 2) };
+    return { x: Math.round(cb.x + l * z), y: Math.round(cb.y + b * z) };
   } catch (_) { return null; }
 }
 
@@ -4879,12 +4956,15 @@ let __menuLastMetrics = null;
 let __menuCreatedOpts = { transparent: null, backgroundColor: null };
 
 // 按锚点（☰ 左下角）算菜单位置，并夹到工作区内
+// v5.4.2（用户要求「菜单贴合标题栏」）：渲染层把面板摆在窗口内 PAD(18px) 处（四周留给阴影），
+// 所以窗口原点要减去 PAD，面板左上角才正好落在标题栏下沿 / 窗口左边缘，不再悬空 18px。
+const __MENU_PAD = 18;
 function __menuPlace(w, h) {
   const pt = __menuAnchor || screen.getCursorScreenPoint();
   let wa = { x: 0, y: 0, width: 1920, height: 1080 };
   try { wa = screen.getDisplayNearestPoint(pt).workArea; } catch (_) {}
-  let x = Math.round(__menuAnchor ? pt.x : pt.x - 18);
-  let y = Math.round(__menuAnchor ? pt.y : pt.y - 18);
+  let x = Math.round(__menuAnchor ? pt.x - __MENU_PAD : pt.x - 18);
+  let y = Math.round(__menuAnchor ? pt.y - __MENU_PAD : pt.y - 18);
   if (x + w > wa.x + wa.width) x = wa.x + wa.width - w;
   if (y + h > wa.y + wa.height) y = wa.y + wa.height - h;
   if (x < wa.x) x = wa.x;
@@ -4893,10 +4973,22 @@ function __menuPlace(w, h) {
 }
 
 // 关闭 = 隐藏（窗口和渲染进程都留着，下次直接复用）
+// v5.4.2（用户要求「淡出淡入」）：先让渲染层播 100ms 淡出，再真正隐藏窗口；
+// 130ms 定时器兜底，渲染层没响应也绝不残留一个关不掉的菜单。
+let __menuHideTimer = 0;
 function __hideMenuPopup() {
   __menuRegistry = Object.create(null);
   const w = __menuPopupWin;
-  if (w && !w.isDestroyed()) { try { w.hide(); } catch (_) {} }
+  if (!w || w.isDestroyed()) return;
+  try {
+    if (!w.isVisible()) { try { w.hide(); } catch (_) {} return; }
+    try { w.webContents.send('fnmenu:leave'); } catch (_) {}
+    if (__menuHideTimer) { clearTimeout(__menuHideTimer); __menuHideTimer = 0; }
+    __menuHideTimer = setTimeout(() => {
+      __menuHideTimer = 0;
+      try { if (!w.isDestroyed()) w.hide(); } catch (_) {}
+    }, 130);
+  } catch (_) { try { w.hide(); } catch (_) {} }
 }
 
 // v5.1.18-menu-transparent：菜单窗「透明 + 贴合」自证（/diag action=state|menu 都回执这份）。
@@ -5123,6 +5215,8 @@ function showCustomAppMenu(hostWin, anchor) {
   // 会先闪一块黑底）。v5.1.18 菜单窗已改回透明，那块黑底不存在了，首次打开也直接 show，
   // 不再需要「等 ready + 500ms 兜底」这套分支。
   try { win.setBounds(__menuPlace(__menuLastSize.w, __menuLastSize.h)); } catch (_) {}
+  // v5.4.2：上一次关闭可能还挂着「淡出后隐藏」的定时器，重新打开前必须清掉，否则会把刚弹出的菜单关掉
+  if (__menuHideTimer) { try { clearTimeout(__menuHideTimer); } catch (_) {} __menuHideTimer = 0; }
   try { win.show(); } catch (_) {}
   try { win.focus(); } catch (_) {}
   __menuShownAt = Date.now();
@@ -16052,7 +16146,30 @@ ipcMain.handle('settings:get', async () => {
     // settings:get 漏返回 mpv 字段，设置页 loadVlcConfig 读 info.mpv||info.vlc 拿不到，
     // v={} 导致复选框永远显示未勾选（实际 alwaysUse 仍为 true，状态栏却显示"默认播放器"）。
     mpv: getMpvSettings(),
+    // v5.4.2：登录页自定义背景图（本地图片路径；空串 = 用默认背景）
+    loginBgImage: String(s.loginBgImage || ''),
   };
+});
+
+// v5.4.2：登录页背景图 —— 选择图片 / 保存路径（设置页「登录页背景」用）
+ipcMain.handle('settings:pick-login-bg', async () => {
+  try {
+    const r = await dialog.showOpenDialog({
+      title: '选择登录页背景图片',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'] }],
+    });
+    if (!r || r.canceled || !Array.isArray(r.filePaths) || !r.filePaths[0]) return { ok: false, canceled: true };
+    return { ok: true, path: String(r.filePaths[0]) };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.handle('settings:set-login-bg', async (_e, p) => {
+  try {
+    const v = String(p || '').trim();
+    saveSettings({ loginBgImage: v });
+    try { if (mainWindow && !mainWindow.isDestroyed()) __applyLoginBg(mainWindow); } catch (_) {}
+    return { ok: true, path: v };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 
 // v1.16.1：保存无操作自动锁定时长
@@ -16177,6 +16294,8 @@ ipcMain.handle('settings:preview-titlebar', async (_e, opts) => {
       // 预览也立即同步采样开关（切到磨砂当场出效果）
       __frost: (function () { try { __syncFrostAll(opts?.titleBarMaterial === 'frosted'); } catch (_) {} return 1; })(),
     };
+    // v5.4.2：预览也即时挂 / 摘 Windows 原生材质（切「磨砂」当场出效果，不必等保存）
+    try { __applyNativeMaterialAll(opts?.titleBarMaterial === 'frosted'); } catch (_) {}
     // v4.0.39：预览也要即时刷新 MPV 圆角（用户要求「切换下拉选项实时刷新窗口/标题栏/MPV」）
     try {
       if (MpvPlayerMod && typeof MpvPlayerMod.setCornerStyle === 'function') {
@@ -16506,6 +16625,8 @@ ipcMain.handle('settings:set-ui-options', async (_e, opts) => {
     cachedSettings.titleBarSolidAlpha = tbSolidAlpha;
     cachedSettings.titleBarDivider = tbDivider;
     try { __syncFrostAll(tbMaterial === 'frosted'); } catch (_) {}
+    // v5.4.2：材质切到「磨砂」时给所有窗口挂 Windows 原生 Acrylic，切回「纯色」时摘掉
+    try { __applyNativeMaterialAll(); } catch (_) {}
     cachedSettings.themeColor = accent;
     cachedSettings.activeSkin = activeSkin;
     cachedSettings.hideAccountBall = hideBall;

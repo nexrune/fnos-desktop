@@ -126,93 +126,6 @@
       </div>
     </section>
 
-    <!-- v2.1.17：FPK 图标管理器 API 配置 -->
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
-        <h2>图标管理器（FPK API）</h2>
-      </div>
-      <p class="section-desc">配置 FPK 图标管理器服务地址，启用后快捷方式图标和任务栏图标将从 FPK 服务获取自定义图标。</p>
-      <div class="hotkey-row" style="margin-bottom:14px">
-        <div class="hotkey-label">
-          <div class="hotkey-title">启用 FPK 图标 API</div>
-          <div class="hotkey-sub">开启后，快捷方式和任务栏图标优先使用 FPK 图标管理器中的自定义图标</div>
-        </div>
-        <label class="switch-label">
-          <input type="checkbox" id="fpk-enabled" class="switch-input" />
-          <span class="switch-slider"></span>
-        </label>
-      </div>
-      <div class="hotkey-row">
-        <div class="hotkey-label">
-          <div class="hotkey-title">FPK 服务地址</div>
-          <div class="hotkey-sub">飞牛 NAS 的 IP 地址或域名（FPK 图标管理器运行的主机）</div>
-        </div>
-        <div style="flex:0 0 260px">
-          <input type="text" id="fpk-host" class="hotkey-input glass-input" placeholder="192.168.31.101" style="width:100%" />
-        </div>
-      </div>
-      <div class="hotkey-row">
-        <div class="hotkey-label">
-          <div class="hotkey-title">FPK 服务端口</div>
-          <div class="hotkey-sub">FPK 图标管理器服务端口（默认 18080）</div>
-        </div>
-        <div style="flex:0 0 260px">
-          <input type="number" id="fpk-port" class="hotkey-input glass-input" min="1" max="65535" value="18080" style="width:100%" />
-        </div>
-      </div>
-      <div id="fpk-status" style="margin-top:10px"></div>
-      <div class="setup-actions" style="margin-top:14px">
-        <button type="button" class="btn-ghost" id="fpk-test">测试连接</button>
-        <button type="button" class="btn-primary" id="fpk-save">保存配置</button>
-      </div>
-    </section>
-
-    <!-- v2.1.10：应用快捷方式创建 -->
-    <section class="settings-section">
-      <div class="section-title">
-        <span class="bar"></span>
-        <h2>应用快捷方式创建</h2>
-      </div>
-      <p class="section-desc">列出已安装的 NAS 应用，可为每个应用创建桌面快捷方式。双击快捷方式由飞牛主程序代为打开对应应用（依赖主程序登录态）。</p>
-      <!-- v2.1.11：通过快捷方式打开应用后，主程序后台化方式（用户可选项） -->
-      <div class="hotkey-row" style="margin-bottom:14px">
-        <div class="hotkey-label">
-          <div class="hotkey-title">打开应用后主程序</div>
-          <div class="hotkey-sub">通过桌面快捷方式打开应用后，主程序退到后台的方式（应用窗口仍正常显示）</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto">
-          <div class="glass-select" data-select="shortcut-hide-mode" data-value="tray" tabindex="0">
-            <span class="glass-select-value">隐藏到托盘</span>
-            <svg class="glass-select-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <div class="glass-select-menu">
-              <div class="glass-select-option" data-value="tray">隐藏到托盘</div>
-              <div class="glass-select-option" data-value="minimize">最小化到任务栏</div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <!-- v5.2.5（用户要求）：勾选 + 一键创建（全部或部分） -->
-      <div id="shortcut-batch-bar" style="display:none;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 16px 0;padding:12px 16px">
-        <label class="switch">
-          <input type="checkbox" id="app-sel-all" checked />
-          全选
-        </label>
-        <span id="app-sel-count">已选 0 个</span>
-        <button type="button" class="btn-ghost" id="app-list-refresh">刷新应用列表和图标</button>
-        <button type="button" class="btn-primary" id="shortcut-create-selected" style="flex:0 0 auto">一键创建所选快捷方式</button>
-        <span id="shortcut-batch-status" class="lock-status"></span>
-      </div>
-      <div id="app-list-container">
-        <div id="app-list-loading">加载中...</div>
-        <div id="app-list" class="app-grid" style="display:none"></div>
-        <div id="app-list-empty" style="display:none">
-          暂无已安装应用。在飞牛主页浏览后，应用会自动出现在这里。
-        </div>
-      </div>
-      <div id="app-action-status" style="margin-top:10px"></div>
-    </section>
-
     <section class="settings-section">
       <div class="section-title">
         <span class="bar"></span>
@@ -375,32 +288,16 @@
           </div>
         </div>
 
-        <!-- v3.0.70（用户要求：直角 / 圆角二选一，标题栏与窗口分别设置） -->
+        <!-- v5.4.2（用户要求）：登录页自定义背景图 -->
         <div class="color-picker-row" style="display:flex">
           <div>
-            <div class="hotkey-title">标题栏四角</div>
-            <div class="hotkey-sub">五档：小圆角=四角 10px；大圆角=四角 20px；小半圆角=上两角 10px、下两角直角；大半圆角=上两角 20px、下两角直角；直角=四角 0。与下方「窗口四角」<b>完全独立</b>，任意搭配互不影响。</div>
+            <div class="hotkey-title">登录页背景</div>
+            <div class="hotkey-sub">给登录窗口换一张自定义背景图（本地图片，JPG / PNG / WebP / BMP / GIF）。选择后立即生效；点「恢复默认」回到纯色背景。</div>
+            <div class="hotkey-sub" id="login-bg-path" style="margin-top:6px;word-break:break-all"></div>
           </div>
-          <div class="tb-material-group" data-bar-corner>
-            <button type="button" class="tb-mat-btn" data-corner="round-small">小圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="round-large">大圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="half-small">小半圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="half-large">大半圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="square">直角</button>
-          </div>
-        </div>
-
-        <div class="color-picker-row" style="display:flex">
-          <div>
-            <div class="hotkey-title">窗口四角</div>
-            <div class="hotkey-sub">五档：小圆角=四角 10px；大圆角=四角 20px；小半圆角=上两角直角、下两角 10px；大半圆角=上两角直角、下两角 20px；直角=四角 0。MPV 影视窗完全跟随本项；电视直播窗仅右上角出圆角（大档 20px / 小档 10px），其余三角固定直角。</div>
-          </div>
-          <div class="tb-material-group" data-win-corner>
-            <button type="button" class="tb-mat-btn" data-corner="round-small">小圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="round-large">大圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="half-small">小半圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="half-large">大半圆角</button>
-            <button type="button" class="tb-mat-btn" data-corner="square">直角</button>
+          <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto">
+            <button type="button" class="btn-ghost" id="login-bg-pick">选择图片</button>
+            <button type="button" class="btn-ghost" id="login-bg-clear">恢复默认</button>
           </div>
         </div>
 

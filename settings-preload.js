@@ -154,6 +154,9 @@ contextBridge.exposeInMainWorld('fnosSettings', {
   // 主题三态（10=浅色 / 20=深色 / 30=跟随系统）—— 客户端设置页接管，
   // 写入后 clientThemeLocked=true，NAS 页面不再覆盖；全应用 prefers-color-scheme 立即跟随。
   setThemeMode: (mode) => ipcRenderer.invoke('settings:set-theme-mode', { mode: String(mode || '30') }),
+  // v5.4.2：登录页自定义背景图（选择图片 / 保存路径，传空串 = 恢复默认）
+  pickLoginBg: () => ipcRenderer.invoke('settings:pick-login-bg'),
+  setLoginBg: (p) => ipcRenderer.invoke('settings:set-login-bg', String(p || '')),
 });
 
 // v2.15.3：全平台注入。macOS 用 titleBarStyle:hiddenInset（原生红绿灯内嵌），标题栏只画 ☰菜单+拖动、

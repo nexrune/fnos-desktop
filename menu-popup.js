@@ -544,6 +544,20 @@
   });
 
   window.fnMenu.onData(build);
+  /* v5.4.2：主进程隐藏窗口前通知 —— 所有可见面板播 100ms 淡出（只改 opacity / transform，不动 layout） */
+  try {
+    if (typeof window.fnMenu.onLeave === 'function') {
+      window.fnMenu.onLeave(function () {
+        for (var i = 0; i < allPanels.length; i++) {
+          var p = allPanels[i];
+          if (!p || p.style.display === 'none') continue;
+          clearTimeout(p.__enterTimer); p.__enterTimer = null;
+          p.classList.remove('wui-prep');
+          p.classList.add('wui-leave');
+        }
+      });
+    }
+  } catch (_) {}
   /* v4.0.1：主进程判定上报尺寸可疑（窗口被压扁）时回推这里重测一次 */
   try {
     if (typeof window.fnMenu.onRemeasure === 'function') {

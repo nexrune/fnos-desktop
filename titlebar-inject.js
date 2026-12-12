@@ -73,7 +73,7 @@ module.exports = function injectTitleBar(ctx) {
         __th.id = 'fnos-tb-theme';
         __th.textContent = [
           ':root{',
-          '--fnos-tb-bg:#F3F3F3;--fnos-tb-fg:rgba(0,0,0,0.8956);',
+          '--fnos-tb-bg:#F3F3F3;--fnos-tb-bg-frost:rgba(243,243,243,0.55);--fnos-tb-fg:rgba(0,0,0,0.8956);',
           '--fnos-tb-hover:rgba(0,0,0,0.06);--fnos-tb-pressed:rgba(0,0,0,0.10);',
           '--fnos-tb-close-hover:#C42B1C;--fnos-tb-close-pressed:#A4262C;--fnos-tb-close-fg:#FFFFFF;',
           '--fnos-tb-acct-bg:#FFFFFF;--fnos-tb-acct-bg-hover:#F6F6F6;--fnos-tb-acct-stroke:rgba(0,0,0,0.1608);',
@@ -86,7 +86,7 @@ module.exports = function injectTitleBar(ctx) {
           '}',
           '@media (prefers-color-scheme: dark){',
           ':root{',
-          '--fnos-tb-bg:#202020;--fnos-tb-fg:rgba(255,255,255,0.8956);',
+          '--fnos-tb-bg:#202020;--fnos-tb-bg-frost:rgba(32,32,32,0.55);--fnos-tb-fg:rgba(255,255,255,0.8956);',
           '--fnos-tb-hover:rgba(255,255,255,0.06);--fnos-tb-pressed:rgba(255,255,255,0.10);',
           '--fnos-tb-close-hover:#C42B1C;--fnos-tb-close-pressed:#A4262C;--fnos-tb-close-fg:#FFFFFF;',
           '--fnos-tb-acct-bg:#2D2D2D;--fnos-tb-acct-bg-hover:#323232;--fnos-tb-acct-stroke:rgba(255,255,255,0.1608);',
@@ -958,12 +958,40 @@ module.exports = function injectTitleBar(ctx) {
     // 的路径上并不可靠，一旦透传成 0 就按直角铺满，把 bar 的 10px 圆角整个盖掉。
     // 这版改成写死 10px + clip-path：clip-path 属于绘制期裁剪，背景图 / 渐变 / 视频 / img
     // 一律按圆角裁掉，既不依赖 inherit，也不依赖 getComputedStyle 的返回值。
+    // v5.4.2：WinUI 标题栏底色 —— 纯色（实底）或磨砂（半透明染色，配合 Windows 原生材质）。
+    // 磨砂用半透明染色而不是全透明：即使系统材质没生效，标题栏也不会"透壁纸"变成看不见。
+    function __applyWuiBarBg(bar) {
+      try {
+        if (!bar || !(__WINUI_LIGHT || __WINUI_DARK_SHELL)) return;
+        const __frost = (TB.material === 'frosted');
+        bar.style.setProperty('background', __frost ? 'var(--fnos-tb-bg-frost, rgba(243,243,243,0.55))' : 'var(--fnos-tb-bg, #F3F3F3)', 'important');
+      } catch (_) {}
+    }
+
     function __fixBarRadius(bar) {
       try {
         // WinUI 浅色变体：bar 自身直角（border-radius:0），圆角统一交给 html 的 clip-path。
         // 这里用 setProperty(...,'important') 写 inline，CSS 覆盖不了，所以变体下整体短路。
         if (__WINUI_LIGHT) return;
         if (!bar) return;
+        // v5.4.2（用户要求）：WinUI 主窗只保留小圆角 10px，且**只有上两角**。
+        // 下两角必须直角：标题栏与内容区交界处不能有圆角缺口——否则关闭按钮的 hover 底色
+        // 会被下圆角裁成"胶囊形"（用户截图里 X 变形的根因）。
+        if (__WINUI_DARK_SHELL) {
+          const __R = '10px 10px 0 0';
+          const __C = 'inset(0 round 10px 10px 0 0)';
+          try { bar.style.setProperty('border-radius', __R, 'important'); } catch (_) {}
+          try { bar.style.setProperty('corner-shape', 'round', 'important'); } catch (_) {}
+          const __layers = [bar.__bgLayer, bar.__frostClip, bar.__shapeLayer];
+          for (let __i = 0; __i < __layers.length; __i++) {
+            const __l = __layers[__i];
+            if (!__l || !__l.style) continue;
+            try { __l.style.setProperty('border-radius', __R, 'important'); } catch (_) {}
+            try { __l.style.setProperty('clip-path', __C, 'important'); } catch (_) {}
+            try { __l.style.setProperty('-webkit-clip-path', __C, 'important'); } catch (_) {}
+          }
+          return;
+        }
         // v3.0.70：标题栏四角直角 = 0px；圆角保持原 10px（数值不变）
         // v3.0.74：新增 half（半圆角）= 上方左右两角 10px 圆角 + 下方左右两角直角
         //   border-radius / inset() 的四值顺序统一是 左上 右上 右下 左下
@@ -1456,6 +1484,10 @@ module.exports = function injectTitleBar(ctx) {
         if (r.ballFrostAlpha != null) TB.ballFrostAlpha = Math.max(2, Math.min(60, Number(r.ballFrostAlpha) || 14));
       }
     } catch (_) {}
+    // v5.4.2（用户要求）：标题栏与窗口**只保留小圆角**（10px），其余四档不再生效。
+    // 设置页已移除「标题栏四角 / 窗口四角」两行，这里统一锁死，存量配置也不再影响外观。
+    TB.barCorner = 'round-small';
+    TB.winCorner = 'round-small';
     __applyTitlebarHeight();
     // v5.1.4（工单 10）：窗口宽度变化会改变底图的缩放比例，重新夹一次（限流 250ms）
     try {
@@ -1475,6 +1507,26 @@ module.exports = function injectTitleBar(ctx) {
     __applyBallLook();
     let AUTO_HIDE = __WINUI_LIGHT ? false : TB.autoHide;
 
+    // v5.4.2（用户要求）：标题栏「上弹」时窗口上两角改直角，与标题栏（下两角直角）无缝融合成
+    // 一个整体小圆角窗口；标题栏隐藏时再把窗口上两角恢复成 10px 小圆角。过渡走 clip-path 动画。
+    let __barShown = !AUTO_HIDE;
+    let __barFuseTimer = 0;
+    function __setBarShown(v) {
+      try {
+        if (__barFuseTimer) { clearTimeout(__barFuseTimer); __barFuseTimer = 0; }
+        const __prev = __barShown;
+        __barShown = !!v;
+        if (__prev === __barShown) return;
+        if (__barShown) { try { __applyWinCornerStyle(); } catch (_) {} return; }
+        // 隐藏：等标题栏滑出 + 淡出结束（≈190ms）再恢复圆角，避免过渡中途露出缺口
+        __barFuseTimer = setTimeout(function () {
+          __barFuseTimer = 0;
+          if (__barShown) return;   // 期间又被 show 回来了
+          try { __applyWinCornerStyle(); } catch (_) {}
+        }, 190);
+      } catch (_) {}
+    }
+
     // v3.0.70（用户要求：直角 / 圆角二选一，标题栏与窗口分别设置）——
     // 窗口四角「直角」用一条更高优先级的规则，把下面各窗口分支写的 20px 圆角 clip-path 整段覆盖掉
     // （设置窗 / 第三方应用窗(xapp) / 应用窗 / 认证页 / 主窗口 五处裁剪一次覆盖）；
@@ -1487,15 +1539,19 @@ module.exports = function injectTitleBar(ctx) {
           el.id = 'fnos-win-corner';
           (document.documentElement || document.head || document.body).appendChild(el);
         }
-        if (__WINUI_LIGHT) {
-          // 变体：窗口四角统一 8px，不读 TB.winCorner（设置窗自身不响应「窗口四角」偏好）。
-          // 【实机验证修正】不能往 html 写 clip-path：Chromium 对根元素的 clip-path 不生效
-          // （根元素背景传播到 canvas，canvas 不受 clip 约束），写了对齐直角无效且误导。
-          // 真正的圆角由两处承担：
-          //   上两角 → 标题栏 bar 的 border-radius:8px 8px 0 0（build 时写 inline）
-          //   下两角 → body 的 clip-path:inset(0 round 0 0 8px 8px)（__padStyle WinUI 分支）
-          // 这里保持 style 标签存在但清空，避免其他逻辑重复注入默认的 20px 圆角规则。
-          el.textContent = '';
+        if (__WINUI_LIGHT || __WINUI_DARK_SHELL) {
+          // v5.4.2（用户要求）：WinUI 窗口只保留小圆角 10px。
+          //   标题栏显示时：上两角直角（由标题栏自己的 10px 上圆角画外轮廓），与标题栏下沿直角融合；
+          //   标题栏隐藏时：上两角恢复 10px 圆角。
+          // 下两角恒为 10px。过渡用 clip-path 动画（140ms，ease-out）。
+          const __pw = (px) => 'calc(' + px + 'px / var(--fnos-f, 1))';
+          const __top = __barShown ? 0 : 10;
+          const __wr = __pw(__top) + ' ' + __pw(__top) + ' ' + __pw(10) + ' ' + __pw(10);
+          // 只写 body：标题栏 bar 挂在 <html> 下（root()），写 html 的 clip-path 有把 bar 一起裁掉的风险
+          // （Chromium 对根元素 clip-path 的支持本就不稳，见本文件其它注释）。
+          el.textContent = 'html:root>body{clip-path:inset(0 round ' + __wr + ') !important;'
+            + '-webkit-clip-path:inset(0 round ' + __wr + ') !important;'
+            + 'transition:clip-path .14s ease-out !important;}';
           return;
         }
         // v3.0.74：half（半圆角）= 窗口上方左右两角直角 + 下方（标题栏下方另一端）左右两角 20px 圆角。
@@ -2003,13 +2059,11 @@ module.exports = function injectTitleBar(ctx) {
             } else if (typeof val.uiTransparent === 'boolean') {
               __applyUiAlpha(val.uiTransparent ? 62 : 0);
             }
-            // v3.0.70：标题栏四角 / 窗口四角实时切换（无需重启）
-            let __cornerChanged = false;
-            if (val.barCorner) { const __nv = __tbCornerNorm(val.barCorner); __cornerChanged = __cornerChanged || TB.barCorner !== __nv; TB.barCorner = __nv; }
-            if (val.winCorner) { const __nv = __tbCornerNorm(val.winCorner); __cornerChanged = __cornerChanged || TB.winCorner !== __nv; TB.winCorner = __nv; }
-            if (__cornerChanged) {
-              try { __applyWinCornerStyle(); } catch (_) {}
-              try { const __b = document.getElementById('fnos-titlebar'); if (__b) __fixBarRadius(__b); } catch (_) {}
+            // v5.4.2：圆角已锁死小圆角，忽略设置里传来的旧档位
+            TB.barCorner = 'round-small';
+            TB.winCorner = 'round-small';
+            if (val.material === 'frosted' || val.material === 'solid') {
+              try { __applyWuiBarBg(document.getElementById('fnos-titlebar')); } catch (_) {}
             }
             __applyTitlebarHeight();
             const bar0 = document.getElementById('fnos-titlebar');
@@ -2033,6 +2087,8 @@ module.exports = function injectTitleBar(ctx) {
         if (bar.__hideTimer) { clearTimeout(bar.__hideTimer); bar.__hideTimer = null; }
         bar.style.transform = 'translateY(0)';
         bar.style.opacity = '1';
+        // v5.4.2：标题栏上弹 → 窗口上两角立刻改直角，与标题栏下沿融合
+        try { __setBarShown(true); } catch (_) {}
         // v4.0.24：这里原来写 'auto'，把 CSS 里刚改好的 none 又覆盖回去了（实测 computed=auto）。
         // bar 自身不吃事件，只有 ☰ / — □ ✕ / 中段拖拽条 pointer-events:auto，
         // 保证被标题栏盖住的飞牛内嵌窗 ✕ 能一次点中。
@@ -2058,9 +2114,13 @@ module.exports = function injectTitleBar(ctx) {
         if (!AUTO_HIDE && !window.__fnosFsOn) return;
         if (forceShow) return;   // 主进程判定鼠标在顶部带，保持显示
         if (bar.__menuOpen) return;
-        bar.style.transform = 'translateY(-100%)';
+        // v5.4.2（用户要求）：WinUI 标题栏「从主窗口向上弹出」——隐藏时落在内容区一侧（下方），
+        // 显示时向上滑回原位并淡入；旧皮保持原来的向上滑出。
+        bar.style.transform = (__WINUI_LIGHT || __WINUI_DARK_SHELL) ? 'translateY(100%)' : 'translateY(-100%)';
         bar.style.opacity = '0';
         bar.style.pointerEvents = 'none';
+        // 窗口上两角在标题栏完全收起后恢复小圆角（__setBarShown 内部延迟 190ms）
+        try { __setBarShown(false); } catch (_) {}
       } catch (_) {}
     }
     function scheduleHide(bar, ms) {
@@ -2367,7 +2427,7 @@ module.exports = function injectTitleBar(ctx) {
             'z-index:2147483647', 'display:flex', 'align-items:center',
             'justify-content:space-between', 'box-sizing:border-box',
             'pointer-events:none',
-            'border-radius:8px 8px 0 0',
+            'border-radius:10px 10px 0 0',
             'overflow:hidden',
             'background:var(--fnos-tb-bg, #F3F3F3)',
             'border-bottom:none',
@@ -2375,7 +2435,7 @@ module.exports = function injectTitleBar(ctx) {
             'backdrop-filter:none', '-webkit-backdrop-filter:none',
             '-webkit-app-region:no-drag',
             'user-select:none',
-            'transition:transform .16s ease,opacity .16s ease',
+            'transition:transform .2s cubic-bezier(.16,1,.3,1),opacity .16s ease',
             'zoom:calc(1 / var(--fnos-f, 1))'
           ].filter(Boolean).join(';'));
         } else if (__WINUI_DARK_SHELL) {
@@ -2389,7 +2449,7 @@ module.exports = function injectTitleBar(ctx) {
             'z-index:2147483647', 'display:flex', 'align-items:center',
             'justify-content:space-between', 'box-sizing:border-box',
             'pointer-events:none',
-            'border-radius:10px',
+            'border-radius:10px 10px 0 0',
             // v5.4.1：给标题栏加 clip。右上角是 10px 圆角，若不裁剪，关闭按钮的
             // 直角 hover 底色会顶到圆角外面，在浅色背景上又变成一块"透明方块"。
             'overflow:hidden',
@@ -2399,7 +2459,7 @@ module.exports = function injectTitleBar(ctx) {
             'backdrop-filter:none', '-webkit-backdrop-filter:none',
             '-webkit-app-region:no-drag',
             'user-select:none',
-            'transition:transform .16s ease,opacity .16s ease',
+            'transition:transform .2s cubic-bezier(.16,1,.3,1),opacity .16s ease',
             'zoom:calc(1 / var(--fnos-f, 1))'
           ].filter(Boolean).join(';'));
         } else {
@@ -2434,6 +2494,8 @@ module.exports = function injectTitleBar(ctx) {
           'zoom:calc(1 / var(--fnos-f, 1))'
         ].filter(Boolean).join(';'));
         }
+        // v5.4.2：WinUI 变体的标题栏底色按材质（纯色 / 磨砂）落值，磨砂时配合系统原生材质
+        try { __applyWuiBarBg(bar); } catch (_) {}
 
         // v2.15.84: grey band at the top of the content area while the window geometry changes.
         // Four recordings analysed frame by frame (r65..r68) all show the same thing: the band is
