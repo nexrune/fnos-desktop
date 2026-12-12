@@ -96,11 +96,12 @@
   --wui-radius-window:    8px;
 
   /* ---------- 布局 ---------- */
+  /* v5.4.4（用户要求）：四边间距统一 = 左间距 12px；卡片铺满不再居中（消除左右不对称留白） */
   --wui-bar-h:            32px;
   --wui-page-pad-x:       12px;
-  --wui-page-pad-top:     24px;
-  --wui-page-pad-bottom:  32px;
-  --wui-page-max-w:       960px;
+  --wui-page-pad-top:     12px;
+  --wui-page-pad-bottom:  12px;
+  --wui-page-max-w:       none;
   --wui-section-gap:      16px;
   --wui-card-pad-x:       20px;
   --wui-card-pad-top:     20px;

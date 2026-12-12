@@ -14149,10 +14149,10 @@ function buildMenuTemplate() {
       ],
     },
     {
+      // v5.4.4（用户要求）：去掉「偏好设置…」子菜单，点「设置」直接进设置窗
       label: '设置',
-      submenu: [
-        { label: '偏好设置…', accelerator: 'Ctrl+,', click: () => createSettingsWindow() },
-      ],
+      accelerator: 'Ctrl+,',
+      click: () => createSettingsWindow(),
     },
     {
       label: '帮助',

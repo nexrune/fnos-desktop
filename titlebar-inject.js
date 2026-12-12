@@ -964,7 +964,15 @@ module.exports = function injectTitleBar(ctx) {
       try {
         if (!bar || !(__WINUI_LIGHT || __WINUI_DARK_SHELL)) return;
         const __frost = (TB.material === 'frosted');
-        bar.style.setProperty('background', __frost ? 'var(--fnos-tb-bg-frost, rgba(243,243,243,0.55))' : 'var(--fnos-tb-bg, #F3F3F3)', 'important');
+        if (__frost) {
+          // v5.4.4：磨砂透明度跟随「玻璃浓度」滑块（frostAlpha 2~35，越低越通透），
+          // 用 color-mix 把主题底色按该比例混入透明 → 叠在系统 Acrylic 上即玻璃效果，且可调。
+          const __a = Math.max(2, Math.min(35, Number(TB.frostAlpha) || 10));
+          try { document.documentElement.style.setProperty('--fnos-tb-frost-a', String(__a)); } catch (_) {}
+          bar.style.setProperty('background', 'color-mix(in srgb, var(--fnos-tb-bg, #F3F3F3) calc(var(--fnos-tb-frost-a, 10) * 1%), transparent)', 'important');
+        } else {
+          bar.style.setProperty('background', 'var(--fnos-tb-bg, #F3F3F3)', 'important');
+        }
       } catch (_) {}
     }
 
@@ -1505,7 +1513,10 @@ module.exports = function injectTitleBar(ctx) {
     } catch (_) {}
     // v4.0.31（用户需求 2）：首屏就把球的外观变量算好（球是延迟创建的，变量先到位不会闪一下默认色）
     __applyBallLook();
-    let AUTO_HIDE = __WINUI_LIGHT ? false : TB.autoHide;
+    // v5.4.4（用户要求）：删除「自动隐藏标题栏」功能 —— 标题栏常驻。
+    // 根因：显隐切换会改内容让位（offset），导致内容上下偏移、露出窗口底/壁纸（用户图2）。
+    // 常驻后让位恒定，偏移问题根除；菜单仍在标题栏 ☰ 里。
+    let AUTO_HIDE = false;
 
     // v5.4.2（用户要求）：标题栏「上弹」时窗口上两角改直角，与标题栏（下两角直角）无缝融合成
     // 一个整体小圆角窗口；标题栏隐藏时再把窗口上两角恢复成 10px 小圆角。过渡走 clip-path 动画。
@@ -2034,7 +2045,7 @@ module.exports = function injectTitleBar(ctx) {
               if (__fp === __lastTbFp) return;
               __lastTbFp = __fp;
             } catch (_) {}
-            if (typeof val.autoHide === 'boolean') { TB.autoHide = val.autoHide; if (!__WINUI_LIGHT) AUTO_HIDE = val.autoHide; }
+            if (typeof val.autoHide === 'boolean') { TB.autoHide = val.autoHide; }  // v5.4.4：不再驱动 AUTO_HIDE（功能已删）
             if (val.opacity != null) TB.opacity = Math.max(0, Math.min(100, Number(val.opacity) || 0));
             if (val.color) TB.color = String(val.color);
             // v2.19.0：材质 / 磨砂强度（预览与保存都会走这里）
@@ -2043,7 +2054,7 @@ module.exports = function injectTitleBar(ctx) {
             if (val.highlight != null) TB.highlight = Math.max(0, Math.min(100, Number(val.highlight)));
             // v3.0.78：磨砂/纯色两套参数实时刷新（拖动滑块即时预览）
             if (val.frostColor) TB.frostColor = String(val.frostColor);
-            if (val.frostAlpha != null) TB.frostAlpha = Math.max(2, Math.min(35, Number(val.frostAlpha) || 10));
+            if (val.frostAlpha != null) { TB.frostAlpha = Math.max(2, Math.min(35, Number(val.frostAlpha) || 10)); try { __applyWuiBarBg(document.getElementById('fnos-titlebar')); } catch (_) {} }
             if (val.solidColor) TB.solidColor = String(val.solidColor);
             if (val.solidAlpha != null) TB.solidAlpha = Math.max(90, Math.min(100, Number(val.solidAlpha) || 100));
             if (typeof val.divider === 'boolean') TB.divider = val.divider;
@@ -2094,9 +2105,9 @@ module.exports = function injectTitleBar(ctx) {
             }
           } else if (typeof val === 'boolean') {
             // 兼容旧版裸布尔消息
-            TB.autoHide = val; if (!__WINUI_LIGHT) AUTO_HIDE = val;
+            TB.autoHide = val;  // v5.4.4：不再驱动 AUTO_HIDE（功能已删）
             const bar0 = document.getElementById('fnos-titlebar');
-            if (bar0) { if (val && !__WINUI_LIGHT) hide(bar0); else show(bar0); }
+            if (bar0) { show(bar0); }
           }
         } catch (_) {}
       });
@@ -2677,7 +2688,8 @@ module.exports = function injectTitleBar(ctx) {
             setTimeout(() => { bar.__menuOpen = false; scheduleHide(bar, 600); }, 1600);
           } catch (_) {}
         });
-        left.appendChild(menuBtn);
+        // v5.4.4（用户要求）：设置窗左上角 ☰ 应用菜单删除（设置窗不需要应用菜单）
+        if (!__WINUI_LIGHT) left.appendChild(menuBtn);
 
         // 右侧：最小化/最大化/关闭——实心 Windows 风格，按钮可点击区域充足
         const btns = document.createElement('div');
